@@ -8,7 +8,7 @@
 dsb methods
 dsb --port 10049 health
 dsb --port 10049 --id 1001 start --browser chrome --headful
-dsb --port 10049 --id 1001 run go_to_url -p url=https://example.com --out navigation.json
+dsb --port 10049 --id 1001 run go_to_url -p url=https://example.com --out navigation.txt
 dsb --port 10049 --id 1001 state --text-only
 dsb --port 10049 --id 1001 close
 ```
@@ -38,23 +38,23 @@ dsb --id 1001 start --browser chrome --headful --user-data-dir "<独立 User Dat
 
 ```powershell
 dsb --id 1001 run input_text_by_selector --params "@params.json"
-dsb --id 1001 js "@collect.js" --out collected.json
+dsb --id 1001 js "@collect.js" --out collected.txt
 ```
 
 参数文件也支持带 method、params 的完整请求体，由客户端提取 params。中文、多行 JavaScript 和复杂选择器优先使用文件，避免多层引号转义。
 
 ## 3. 输出模式与退出码
 
-`dsb` 默认输出**简洁纯文本**（自动裁剪空数组、零计数及 `awaited`/`evalTimeoutMs`/`environmentIdentity` 等冗余元数据，单次输出上限 4000 字符；`dsb js` 成功时直接输出纯文本结果）。日常交互无需加 `--json`，仅在需要交给 `jq` 或脚本做机器解析时再显式传入 `--json`。
+`dsb`（含 `--out`、`--grep`、`dsb last`、`dsb report`）默认全部输出**简洁纯文本**（自动裁剪空数组、零计数及 `awaited`/`evalTimeoutMs`/`environmentIdentity` 等冗余元数据，终端单次上限 4000 字符，`--out` 写文件不截断；`dsb js` 成功时直接输出纯文本结果）。日常交互无需加 `--json`，仅在需要交给 `jq` 或脚本做机器解析时再显式传入 `--json`。
 
 | 选项 | 用途 |
 | --- | --- |
 | （默认） | 简洁纯文本输出（去掉信封与冗余元数据） |
 | --summary / --compact | 单行纯文本摘要 |
-| --json | 输出完整 JSON 信封（供管道或脚本解析） |
+| --json | 输出完整 JSON 信封（同时使 `--out`/`--grep`/`last`/`report` 切回 JSON） |
 | --select data.fields | 只投影一个字段路径，支持点分隔和数字数组下标 |
-| --out response.json | 保存完整 UTF-8 JSON 响应，优先于终端投影 |
-| --grep 关键词 | 只展示匹配行；可同时保存完整响应 |
+| --out response.txt | 保存完整 UTF-8 纯文本响应（加 `--json` 保存原始 JSON），优先于终端投影 |
+| --grep 关键词 | 只展示匹配行（默认匹配纯文本，加 `--json` 匹配 JSON）；可同时保存完整响应 |
 | --response-mode compact / full | 默认 compact 精简成功回执；full 保留全部字段，与终端摘要不同 |
 | --diagnostics | 跳过服务端裁剪，保留完整诊断 |
 
@@ -62,7 +62,7 @@ dsb --id 1001 js "@collect.js" --out collected.json
 
 `--select` 不执行表达式，不支持逗号分隔多字段。需要多个字段，先保存完整响应再处理。选择路径缺失时默认输出 null 并报错；值明确为 JSON null 则是有效选择。宽松兼容模式见 [单路径选择与防重复执行](./37.md)。
 
-客户端 `--out` 直接写 UTF-8；不要用 shell 的 `> 文件` 代替，也不要把 stderr 混进 JSON。优先用宿主文本读取工具读文件，不从终端摘要里截取大括号猜测 JSON。
+客户端 `--out` 直接写 UTF-8 纯文本（加 `--json` 写 JSON）；不要用 shell 的 `> 文件` 代替，也不要把 stderr 混进 JSON。优先用宿主文本读取工具读文件，不从终端摘要里截取大括号猜测 JSON。
 
 ## 4. 批量与异步
 
@@ -107,7 +107,7 @@ logs/agent/<会话>/steps.log
 PowerShell 可以直接调用同一个 dsb，无须另写 HTTP 封装。每条依赖命令完成后检查原生进程退出码，并保留 stderr 诊断：
 
 ```powershell
-dsb --id 1001 state --out state.json
+dsb --id 1001 state --out state.txt
 if ($LASTEXITCODE -ne 0) {
   throw "Read the response and diagnostics before continuing"
 }
@@ -119,11 +119,11 @@ if ($LASTEXITCODE -ne 0) {
 
 CLI 默认请求 `responseMode:compact` 并以简洁纯文本展示结果。正常成功回执省略常规执行、零重试和正常截图诊断；失败、状态未知和截图降级仍保留诊断。`--diagnostics` 跳过裁剪，`--response-mode full` 请求完整响应。`--json` 决定输出完整 JSON 信封；`--summary` 只决定单行本地摘要。
 
-`--out` 保存的是当前模式下收到的 JSON，不是图片，也不会恢复被服务端省略的字段。自动留档和 `last` 同样不能恢复这些字段；不要重放写操作来补诊断，必要时使用只读 `diagnose` 查看最近命令。
+`--out` 默认保存当前模式下收到的纯文本响应（加 `--json` 保存原始 JSON），不是图片，也不会恢复被服务端省略的字段。自动留档和 `last` 同样不能恢复这些字段；不要重放写操作来补诊断，必要时使用只读 `diagnose` 查看最近命令。
 
 ```powershell
-# 复用已启动且由自己拥有的任务 ID
-dsb --id 1001 --session example run screenshot --out shot-response.json
+# 复用已启动且由自己拥有的任务 ID（需 ConvertFrom-Json 时显式加 --json）
+dsb --id 1001 --session example run screenshot --json --out shot-response.json
 if ($LASTEXITCODE -ne 0) {
   throw 'Read the response and diagnostics before continuing'
 }
