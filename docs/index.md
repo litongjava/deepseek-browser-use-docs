@@ -4,7 +4,7 @@ title: DeepSeek Browser Use
 hero:
   name: DeepSeek Browser Use
   text: 面向 AI 智能体的有状态浏览器服务
-  tagline: 通过 HTTP API、dsb 命令行或 DeepSeek Harness 插件读取网页、操作页面并核验结果
+  tagline: 用 dsb 把脚本发给浏览器服务，在同一任务中观察、操作并核验结果
   image:
     src: /logo.png
     alt: DeepSeek Browser Use
@@ -12,6 +12,9 @@ hero:
     - theme: brand
       text: 快速开始
       link: /02
+    - theme: alt
+      text: 写服务端脚本
+      link: /server-script
     - theme: alt
       text: 文档导航
       link: /guide
